@@ -1,0 +1,6 @@
+{
+  // the download page: static files only (Cloudflare's free static hosting, "Pages" inside Workers)
+  "name": "ytmp3mp4",
+  "compatibility_date": "2026-12-08",
+  "assets": { "directory": "./site" }
+}
