@@ -1,0 +1,45 @@
+# Installs the real Windows installer on real Windows machines (free GitHub runners) and checks the app answers.
+name: windows-test
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: "release tag holding the .exe", required: true}
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, arch: "", label: x64}
+          - {os: windows-11-arm, arch: "", label: arm64}
+          - {os: windows-latest, arch: X86, label: x86-32bit}
+    runs-on: ${{ matrix.os }}
+    name: install ${{ matrix.label }}
+    steps:
+      - name: get installer
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p "*Windows*.exe" -D dl
+      - name: run installer (silent test mode)
+        env: {YTMP3MP4_SILENT: "1", YTMP3MP4_ARCH: "${{ matrix.arch }}"}
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dl -Filter *.exe | Select-Object -First 1
+          "file: $($exe.Name)  $([math]::Round($exe.Length/1MB,1)) MB"
+          $p = Start-Process $exe.FullName -PassThru; $p.WaitForExit(); "launcher exit code: $($p.ExitCode)"
+          $log = "$env:LOCALAPPDATA\YTMP3MP4\logs\install.log"
+          for ($i = 0; $i -lt 180; $i++) {
+            Start-Sleep 10
+            if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'INSTALL-(OK|FAILED)' -Quiet)) { break }
+          }
+          Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40
+          if (-not (Select-String -Path $log -Pattern 'INSTALL-OK' -Quiet)) { throw "install did not finish OK" }
+      - name: check app
+        shell: pwsh
+        run: |
+          $d = "$env:LOCALAPPDATA\YTMP3MP4"
+          & "$d\python\python.exe" -c "import platform,struct,sys;print('python',sys.version.split()[0],platform.machine(),struct.calcsize('P')*8,'bit')"
+          & "$d\bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+          if (Test-Path "$d\bin\deno.exe") { & "$d\bin\deno.exe" --version | Select-Object -First 1 } else { "deno: none (32-bit)" }
+          (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/version).Content
+          $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/; "home page: $($r.StatusCode) $($r.Content.Length) bytes"
+          Get-ChildItem ([Environment]::GetFolderPath('Desktop')) | Select-Object Name
