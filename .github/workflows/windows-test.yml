@@ -28,12 +28,30 @@ jobs:
           "file: $($exe.Name)  $([math]::Round($exe.Length/1MB,1)) MB"
           $p = Start-Process $exe.FullName -PassThru; "launcher started: pid $($p.Id)"  # it stays open (it opens the app), so only the log is watched
           $log = "$env:LOCALAPPDATA\YTMP3MP4\logs\install.log"
-          for ($i = 0; $i -lt 180; $i++) {
+          for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep 10
             if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'INSTALL-(OK|FAILED)' -Quiet)) { break }
+            if ($i % 12 -eq 5) {
+              "--- $(Get-Date -Format T) launcher alive: $(-not $p.HasExited)  exit: $(if ($p.HasExited) { $p.ExitCode })"
+              Get-Process powershell, pwsh, python* -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, StartTime | Format-Table | Out-String
+              Get-ChildItem $env:TEMP -Filter 'YTMP3MP4Setup-*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName; Get-ChildItem $_.FullName | Select-Object -First 8 Name }
+              if (Test-Path $log) { Get-Content $log -Tail 5 }
+            }
           }
           Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40
           if (-not (Select-String -Path $log -Pattern 'INSTALL-OK' -Quiet)) { throw "install did not finish OK" }
+      - name: fallback - run install.ps1 directly (only if the .exe did not install)
+        if: failure()
+        env: {YTMP3MP4_SILENT: "1", YTMP3MP4_ARCH: "${{ matrix.arch }}"}
+        shell: powershell
+        run: |
+          $d = Get-ChildItem $env:TEMP -Directory -Filter 'YTMP3MP4Setup-*' | Select-Object -First 1
+          if (-not $d) { "no extracted folder in TEMP"; exit 1 }
+          if (-not (Test-Path "$($d.FullName)\install.ps1")) { Expand-Archive -LiteralPath "$($d.FullName)\setup.zip" -DestinationPath $d.FullName -Force }
+          $job = Start-Job { param($f) & "$f\install.ps1" *>&1 } -ArgumentList $d.FullName
+          if (-not (Wait-Job $job -Timeout 900)) { "install.ps1 still running after 15 min"; }
+          Receive-Job $job | Select-Object -Last 60
+          Get-Content "$env:LOCALAPPDATA\YTMP3MP4\logs\install.log" -Tail 30 -ErrorAction SilentlyContinue
       - name: check app
         shell: pwsh
         run: |
