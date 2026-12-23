@@ -14,6 +14,7 @@ jobs:
           - {os: windows-11-arm, arch: "", label: arm64}
           - {os: windows-latest, arch: X86, label: x86-32bit}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     name: install ${{ matrix.label }}
     steps:
       - name: get installer
@@ -25,7 +26,7 @@ jobs:
         run: |
           $exe = Get-ChildItem dl -Filter *.exe | Select-Object -First 1
           "file: $($exe.Name)  $([math]::Round($exe.Length/1MB,1)) MB"
-          $p = Start-Process $exe.FullName -PassThru; $p.WaitForExit(); "launcher exit code: $($p.ExitCode)"
+          $p = Start-Process $exe.FullName -PassThru; "launcher started: pid $($p.Id)"  # it stays open (it opens the app), so only the log is watched
           $log = "$env:LOCALAPPDATA\YTMP3MP4\logs\install.log"
           for ($i = 0; $i -lt 180; $i++) {
             Start-Sleep 10
