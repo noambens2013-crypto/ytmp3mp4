@@ -20,6 +20,11 @@ jobs:
       - name: get installer
         env: {GH_TOKEN: "${{ github.token }}"}
         run: gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p "*Windows*.exe" -D dl
+      - name: an older version's downloads folder on the Desktop (it must move to Music)
+        shell: pwsh
+        run: |
+          $old = Join-Path ([Environment]::GetFolderPath('Desktop')) 'YouTube to MP3 & MP4'
+          New-Item -ItemType Directory -Force $old | Out-Null; Set-Content (Join-Path $old 'old-song.mp3') 'x'; "made $old"
       - name: run installer (silent test mode)
         env: {YTMP3MP4_SILENT: "1", YTMP3MP4_ARCH: "${{ matrix.arch }}"}
         shell: pwsh
@@ -62,3 +67,8 @@ jobs:
           (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/version).Content
           $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/; "home page: $($r.StatusCode) $($r.Content.Length) bytes"
           Get-ChildItem ([Environment]::GetFolderPath('Desktop')) | Select-Object Name
+          Start-Sleep 8
+          $music = Join-Path ([Environment]::GetFolderPath('MyMusic')) 'YouTube to MP3 & MP4'
+          $desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'YouTube to MP3 & MP4'
+          "music folder: $music exists=$(Test-Path $music)  old song there=$(Test-Path (Join-Path $music 'old-song.mp3'))  desktop folder left=$(Test-Path $desk)"
+          if (-not (Test-Path (Join-Path $music 'old-song.mp3')) -or (Test-Path $desk)) { throw "downloads folder did not move from the Desktop to Music" }
