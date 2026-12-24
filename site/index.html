@@ -37,6 +37,9 @@ const ICON = {
   android: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="9" width="14" height="10" rx="2"/><path d="M8 9a4 4 0 018 0M9 6L7.5 4M15 6l1.5-2M9.5 12.5h.01M14.5 12.5h.01"/></svg>',
   ios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
 };
+/* the phone's Home Screen icon: if it lands here (e.g. the computer's page was closed with ✕), back to its computer, no download window */
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+if (STANDALONE && localStorage.getItem("code")) location.replace("c/");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 let V = {version: "", files: {}};
@@ -104,7 +107,7 @@ function openDev(k) {
 $("shade").onclick = e => { if (e.target.id === "shade") { $("shade").hidden = true; $("modal").innerHTML = ""; } };
 $("devs").onclick = e => { const b = e.target.closest("[data-k]"); if (b) openDev(b.dataset.k); };
 draw();
-fetch("version.json", {cache: "no-store"}).then(r => r.json()).then(v => { V = v; draw(); if (location.hash === "#get" && DEVICE) openDev(DEVICE); }).catch(() => {});
+fetch("version.json", {cache: "no-store"}).then(r => r.json()).then(v => { V = v; draw(); if (location.hash === "#get" && DEVICE && !STANDALONE && !localStorage.getItem("code")) openDev(DEVICE); }).catch(() => {});
 </script>
 </body>
 </html>

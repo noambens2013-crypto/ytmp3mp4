@@ -80,7 +80,7 @@ function drawQ() { $("q").innerHTML = Q().map((x, i) => `<div><span>${esc(x.u)}<
 $("q").onclick = e => { const b = e.target.closest("[data-i]"); if (!b) return; const q = Q(); q.splice(+b.dataset.i, 1); localStorage.setItem("waiting", JSON.stringify(q)); drawQ(); };
 $("fmt").onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; FMT = b.dataset.f; $("fmt").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
 $("add").onclick = () => { const u = $("link").value.trim(); if (!/^https?:\/\/\S+$/.test(u)) return; const q = Q(); q.push({u, f: FMT}); localStorage.setItem("waiting", JSON.stringify(q)); $("link").value = ""; drawQ(); };
-async function tryConnect(quiet) {
+async function tryConnect(quiet, noOpen) {
   clearTimeout(timer);
   if (CODE.length !== 6) return;
   localStorage.setItem("code", CODE);
@@ -97,11 +97,33 @@ async function tryConnect(quiet) {
   if (!on) { status("off", L("לא מחובר · בודק שוב כל 10 שניות", "Non connecté · nouvel essai toutes les 10 s", "Not connected · trying again every 10 s")); $("off").hidden = false; drawQ(); timer = setTimeout(() => tryConnect(true), 10000); return; }
   status("on", L("מחובר ✓ פותח…", "Connecté ✓ ouverture…", "Connected ✓ opening…"));
   const q = Q(); localStorage.setItem("waiting", "[]");
-  location.href = url + "/?dev=" + DEV + (q.length ? "&dl=" + encodeURIComponent(JSON.stringify(q)) : "");
+  OPEN = url + "/?dev=" + DEV + (q.length ? "&dl=" + encodeURIComponent(JSON.stringify(q)) : "");
+  if (noOpen) { backHere(); return; }
+  sessionStorage.setItem("opened", "1");
+  location.href = OPEN;
 }
+/* came back here (the computer's page was closed with ✕): no download window, a clear way back in */
+let OPEN = "";
+function backHere() {
+  if (!sessionStorage.getItem("opened")) return;
+  $("codeCard").hidden = true; $("off").hidden = true;
+  status("on", L("מחובר למחשב ✓", "Connecté à l'ordinateur ✓", "Connected to the computer ✓"));
+  let b = $("reopen");
+  if (!b) { b = document.createElement("button"); b.id = "reopen"; b.className = "btn pri"; b.type = "button"; b.style.cssText = "width:100%;margin-top:16px;height:52px;font-size:17px";
+    b.textContent = L("פתיחת המחשב שלי", "Ouvrir mon ordinateur", "Open my computer");
+    b.onclick = () => { if (OPEN) location.href = OPEN; else tryConnect(); };
+    $("st").after(b);
+    const o = document.createElement("button"); o.className = "btn sec"; o.type = "button"; o.style.cssText = "width:100%;margin-top:10px";
+    o.textContent = L("קוד אחר", "Un autre code", "Another code");
+    o.onclick = () => { sessionStorage.removeItem("opened"); localStorage.removeItem("code"); location.replace("./"); };
+    b.after(o); }
+}
+addEventListener("pageshow", e => { if (e.persisted) backHere(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sessionStorage.getItem("opened") && OPEN) backHere(); });
 $("go").onclick = () => { CODE = $("code").value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6); $("code").value = CODE; tryConnect(); };
 $("code").onkeydown = e => { if (e.key === "Enter") $("go").click(); };
-if (CODE.length === 6) tryConnect();
+if (sessionStorage.getItem("opened") && CODE.length === 6) { backHere(); tryConnect(true, true); }
+else if (CODE.length === 6) tryConnect();
 </script>
 </body>
 </html>
