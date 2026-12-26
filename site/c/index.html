@@ -60,6 +60,9 @@ const DEV = localStorage.getItem("dev") || [...crypto.getRandomValues(new Uint8A
 localStorage.setItem("dev", DEV);
 const params = new URLSearchParams(location.search);
 let CODE = (params.get("c") || localStorage.getItem("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+/* the phone's permanent address is now the app itself (it finds the computer by its code): old links go there */
+const APP = "https://ytmp3mp4-app.noambens2013.workers.dev";
+if (CODE.length === 6) { localStorage.setItem("code", CODE); location.replace(`${APP}/?c=${CODE}`); }
 let FMT = "mp3", timer = null;
 const Q = () => JSON.parse(localStorage.getItem("waiting") || "[]");
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -120,7 +123,7 @@ function backHere() {
 }
 addEventListener("pageshow", e => { if (e.persisted) backHere(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sessionStorage.getItem("opened") && OPEN) backHere(); });
-$("go").onclick = () => { CODE = $("code").value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6); $("code").value = CODE; tryConnect(); };
+$("go").onclick = () => { CODE = $("code").value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6); $("code").value = CODE; if (CODE.length === 6) location.href = `${APP}/?c=${CODE}`; };
 $("code").onkeydown = e => { if (e.key === "Enter") $("go").click(); };
 if (sessionStorage.getItem("opened") && CODE.length === 6) { backHere(); tryConnect(true, true); }
 else if (CODE.length === 6) tryConnect();
