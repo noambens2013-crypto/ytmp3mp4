@@ -1,0 +1,10 @@
+{
+  // the phone's permanent address: https://ytmp3mp4-app.noambens2013.workers.dev/?c=<computer code>
+  // passes everything to the computer's current (changing) quick-tunnel address, found by its code
+  "name": "ytmp3mp4-app",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  // the code → address lookup lives in the nexus-api Worker (called directly: same account)
+  "services": [{"binding": "API", "service": "nexus-api"}]
+}
