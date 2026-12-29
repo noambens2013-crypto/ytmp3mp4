@@ -1,0 +1,49 @@
+# Installs the Windows app as an ordinary (non-admin) user whose name has accents / Hebrew letters,
+# like a friend's PC, and checks the app answers. (windows-test.yml runs as the runner's admin account.)
+name: windows-user
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: "release tag holding the .exe", required: true}
+jobs:
+  user:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: get installer
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p "*Windows*.exe" -D C:\dl
+      - name: make a standard user with an accented name and install as that user
+        shell: powershell
+        run: |
+          $name = "Élodie" + [char]0x05E9 + [char]0x05DC + [char]0x05D5 + [char]0x05DD
+          $pw = ConvertTo-SecureString "Yt-Test-2026!x" -AsPlainText -Force
+          New-LocalUser -Name $name -Password $pw -PasswordNeverExpires | Out-Null
+          Add-LocalGroupMember -Group "Users" -Member $name
+          icacls C:\dl /grant "Everyone:(OI)(CI)RX" | Out-Null
+          $exe = (Get-ChildItem C:\dl -Filter *.exe | Select-Object -First 1).FullName
+          Set-Content C:\dl\run.ps1 -Encoding UTF8 -Value @"
+          `$env:YTMP3MP4_SILENT = '1'
+          "user: `$env:USERNAME  profile: `$env:USERPROFILE  local: `$env:LOCALAPPDATA" | Out-File C:\dl\who.txt -Encoding utf8
+          Start-Process '$exe'
+          "@
+          $cred = New-Object System.Management.Automation.PSCredential($name, $pw)
+          Start-Process powershell -Credential $cred -LoadUserProfile -WorkingDirectory C:\dl -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File C:\dl\run.ps1"
+          Start-Sleep 20
+          Get-Content C:\dl\who.txt -ErrorAction SilentlyContinue
+          $log = Get-ChildItem C:\Users -Directory | ForEach-Object { Join-Path $_.FullName 'AppData\Local\YTMP3MP4\logs\install.log' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          for ($i = 0; $i -lt 90; $i++) {
+            if (-not $log) { $log = Get-ChildItem C:\Users -Directory | ForEach-Object { Join-Path $_.FullName 'AppData\Local\YTMP3MP4\logs\install.log' } | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+            if ($log -and (Select-String -Path $log -Pattern 'INSTALL-(OK|FAILED)' -Quiet)) { break }
+            Start-Sleep 10
+          }
+          "log: $log"
+          if ($log) { Get-Content $log -Tail 60 }
+          Get-Process python*, powershell -IncludeUserName -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, UserName | Format-Table | Out-String
+          if (-not $log -or -not (Select-String -Path $log -Pattern 'INSTALL-OK' -Quiet)) { throw "install did not finish OK for a non-admin user with an accented name" }
+      - name: check app
+        shell: powershell
+        run: |
+          Start-Sleep 10
+          try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/version).Content } catch { "version: $_" }
+          try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/; "home page: $($r.StatusCode) $($r.Content.Length) bytes" } catch { "home: $_"; Get-ChildItem C:\Users -Directory | ForEach-Object { $l = Join-Path $_.FullName 'AppData\Local\YTMP3MP4\logs'; if (Test-Path $l) { Get-ChildItem $l | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 40 } } }; throw "app does not answer" }
