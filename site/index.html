@@ -5,9 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>YouTube to MP3 &amp; MP4</title>
+<link rel="canonical" href="https://ytmp3mp4.noambens2013.workers.dev/">
+<meta property="og:title" content="YouTube to MP3 &amp; MP4">
+<meta property="og:description" content="Free app: YouTube to MP3 &amp; MP4 for Mac, Windows, Android and iPhone.">
+<meta property="og:image" content="https://ytmp3mp4.noambens2013.workers.dev/img/logo.png">
+<meta property="og:type" content="website">
 <meta name="description" content="Free app: YouTube to MP3 & MP4 for Mac, Windows, Android and iPhone.">
 <link rel="icon" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/logo.png">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
 <script src="i18n.js"></script>
 </head>
@@ -36,10 +42,14 @@ const ICON = {
   win: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l7.5-1v7H3zM11.5 4.4L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>',
   android: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="9" width="14" height="10" rx="2"/><path d="M8 9a4 4 0 018 0M9 6L7.5 4M15 6l1.5-2M9.5 12.5h.01M14.5 12.5h.01"/></svg>',
   ios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+  web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>',
 };
 /* the phone's Home Screen icon: if it lands here (e.g. the computer's page was closed with ✕), back to its computer, no download window */
 const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 if (STANDALONE && localStorage.getItem("code")) location.replace("c/");
+/* a phone that already uses the app (Chrome star / bookmark / old icon on this page): straight back into the app.
+   The site itself stays reachable with ?site=1 (link "Site de téléchargement" in the app). */
+else if (localStorage.getItem("code") && /iPhone|iPad|iPod|Android/.test(navigator.userAgent) && !new URLSearchParams(location.search).has("site") && !location.hash) location.replace("c/");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 let V = {version: "", files: {}};
@@ -56,10 +66,11 @@ const DEVS = {
     steps: [L("מורידים ופותחים את הקובץ.", "Télécharge puis ouvre le fichier.", "Download, then open the file."),
             L("מאשרים \"התקנה ממקור לא ידוע\" (פעם אחת) ← \"התקנה\".", "Autorise « sources inconnues » (une fois) → « Installer ».", "Allow \"unknown sources\" (once) → \"Install\"."),
             L("פותחים את האפליקציה ומקלידים את הקוד שמופיע במחשב (הגדרות ← טלפונים).", "Ouvre l'app et tape le code affiché sur l'ordinateur (Réglages → Téléphones).", "Open the app and type the code shown on the computer (Settings → Phones).")]},
-  ios: {n: L("אייפון / פתיחה בדפדפן", "iPhone / ouvrir dans le navigateur", "iPhone / open in the browser"), sub: L("בלי התקנה · מתחבר למחשב שלך", "Sans installation · se connecte à ton ordinateur", "No install · connects to your computer"),
-    steps: [L("במחשב: הגדרות ← טלפונים. מצלמים את קוד ה-QR (או מקלידים את הקוד כאן).", "Sur l'ordinateur : Réglages → Téléphones. Scanne le QR code (ou tape le code ici).", "On the computer: Settings → Phones. Scan the QR code (or type the code here)."),
-            L("ב-Safari: שיתוף ← \"הוספה למסך הבית\" ← \"הוסף\".", "Dans Safari : Partager → « Sur l'écran d'accueil » → « Ajouter ».", "In Safari: Share → \"Add to Home Screen\" → \"Add\"."),
-            L("בפעם הראשונה המחשב מאשר את הטלפון.", "La première fois, l'ordinateur autorise le téléphone.", "The first time, the computer approves the phone.")]},
+  ios: {n: "iPhone", sub: L("במסך הבית · חיבור למחשב אם רוצים", "Sur l'écran d'accueil · connexion à l'ordinateur si tu veux", "On the Home Screen · connect your computer if you want"),
+    steps: [L("ב-Safari: שיתוף ← \"הוספה למסך הבית\" ← \"הוסף\".", "Dans Safari : Partager → « Sur l'écran d'accueil » → « Ajouter ».", "In Safari: Share → \"Add to Home Screen\" → \"Add\"."),
+            L("פותחים את הסמל. אפשר להיכנס גם בלי מחשב.", "Ouvre l'icône. Tu peux entrer même sans ordinateur.", "Open the icon. You can get in without a computer too."),
+            L("כדי להוריד: מחברים את המחשב עם הקוד (במחשב: הגדרות ← טלפונים).", "Pour télécharger : connecte l'ordinateur avec son code (sur l'ordinateur : Réglages → Téléphones).", "To download: connect the computer with its code (on the computer: Settings → Phones).")]},
+  web: {n: L("פתיחה בדפדפן", "Ouvrir dans le navigateur", "Open in the browser"), sub: L("בלי התקנה · כל טלפון או מחשב", "Sans installation · tout téléphone ou ordinateur", "No install · any phone or computer"), steps: []},
 };
 function draw() {
   document.title = "YouTube to MP3 & MP4 · " + L("הורדה בחינם", "Téléchargement gratuit", "Free download");
@@ -69,11 +80,11 @@ function draw() {
     "MP3 avec la pochette et un nom propre, MP4 jusqu'à la 4K, playlists entières, lecteur comme YouTube Music et téléchargement direct sur le téléphone. Sans pub.",
     "MP3 with the album cover and a clean name, MP4 up to 4K, whole playlists, a YouTube Music-like player and downloads straight to your phone. No ads.");
   $("free").textContent = L("חינם", "Gratuit", "Free") + (V.version ? " · " + L("גרסה", "version", "version") + " " + V.version : "");
-  const order = ["mac", "win", "android", "ios"].sort((a, b) => (b === DEVICE) - (a === DEVICE));
+  const order = ["mac", "win", "android", "ios", "web"].sort((a, b) => (b === DEVICE) - (a === DEVICE));
   $("devs").innerHTML = order.map(k => `<button class="dev ${k === DEVICE ? "mine" : ""}" data-k="${k}" type="button">
       ${k === DEVICE ? `<span class="badge">${L("המכשיר שלך", "Ton appareil", "Your device")}</span>` : ""}${ICON[k]}
       <b>${esc(DEVS[k].n)}</b><small>${esc(DEVS[k].sub)}</small>
-      <span class="go">${k === "ios" ? L("פתיחה", "Ouvrir", "Open") : L("הורדה", "Télécharger", "Download")}${V.version ? " · v" + esc(V.version) : ""}</span></button>`).join("");
+      <span class="go">${k === "ios" || k === "web" ? L("פתיחה", "Ouvrir", "Open") : L("הורדה", "Télécharger", "Download")}${V.version && k !== "web" ? " · v" + esc(V.version) : ""}</span></button>`).join("");
   $("hF").textContent = L("מה יש באפליקציה", "Ce qu'il y a dans l'app", "What's inside");
   $("feat").innerHTML = [
     [L("כל קישור", "N'importe quel lien", "Any link"), L("YouTube, YouTube Music, Shorts, פלייליסטים, ספוטיפיי.", "YouTube, YouTube Music, Shorts, playlists, Spotify.", "YouTube, YouTube Music, Shorts, playlists, Spotify.")],
@@ -86,20 +97,33 @@ function draw() {
   $("hV").textContent = L("סרטוני הדרכה", "Vidéos d'aide", "How-to videos");
   $("vids").innerHTML = [["mac", L("התקנה במק", "Installer sur Mac", "Install on Mac")], ["ios", L("הוספה למסך הבית באייפון", "Ajouter à l'écran d'accueil sur iPhone", "Add to the Home Screen on iPhone")]]
     .map(([k, t]) => `<figure><video src="video/${k}-${LANG}.mp4" controls preload="metadata" playsinline></video><figcaption>${esc(t)}</figcaption></figure>`).join("");
-  $("foot").textContent = "YouTube to MP3 & MP4 · " + L("חינם, בלי פרסומות", "Gratuit, sans pub", "Free, no ads") + (V.version ? " · v" + V.version : "");
+  $("foot").innerHTML = esc("YouTube to MP3 & MP4 · " + L("חינם, בלי פרסומות", "Gratuit, sans pub", "Free, no ads") + (V.version ? " · v" + V.version : "")) + `<br><span class="nbs">${esc(L("נברא על ידי", "Créé par", "Made by"))} <b>NBS Studio</b></span>`;
 }
+/* when the phone / PC refuses: the real messages and what to press */
+const HELPBOX = (t, items) => `<details class="help" style="margin-top:12px;text-align:start"><summary style="cursor:pointer;font-weight:700">${esc(t)}</summary><ul style="margin:8px 0;padding-inline-start:20px;line-height:1.6;color:var(--mute)">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
+const ANDROID_HELP = () => HELPBOX(L("ההתקנה נחסמה?", "L'installation est bloquée ?", "Install blocked?"), [
+  L("סמסונג (\"פעולה נחסמה\" / Auto Blocker): הגדרות ← אבטחה ופרטיות ← חסימה אוטומטית ← כיבוי. אחרי ההתקנה אפשר להדליק שוב.", "Samsung (« Action bloquée » / Blocage automatique) : Paramètres → Sécurité et confidentialité → Blocage automatique → désactiver. Tu peux le réactiver après l'installation.", "Samsung (\"Action blocked\" / Auto Blocker): Settings → Security and privacy → Auto Blocker → off. You can turn it back on after installing."),
+  L("Play Protect (\"אפליקציה לא בטוחה נחסמה\"): \"פרטים נוספים\" ← \"להתקין בכל זאת\".", "Play Protect (« Application dangereuse bloquée ») : « Plus d'infos » → « Installer quand même ».", "Play Protect (\"Unsafe app blocked\"): \"More details\" → \"Install anyway\"."),
+  L("\"מטעמי אבטחה…\": \"הגדרות\" ← לאפשר מהמקור הזה (כרום / הקבצים) ← חוזרים.", "« Pour des raisons de sécurité… » : « Paramètres » → autoriser cette source (Chrome / Fichiers) → retour.", "\"For your security…\": \"Settings\" → allow from this source (Chrome / Files) → back."),
+  L("\"האפליקציה לא הותקנה\": מוחקים גרסה ישנה שהותקנה ממקום אחר ומנסים שוב.", "« Application non installée » : désinstalle une ancienne version venue d'ailleurs et réessaie.", "\"App not installed\": uninstall an old copy from somewhere else and try again.")]);
+const WIN_HELP = () => HELPBOX(L("Windows חוסם?", "Windows bloque ?", "Windows blocks it?"), [
+  L("\"Windows הגן על המחשב\": \"מידע נוסף\" ← \"הפעל בכל זאת\".", "« Windows a protégé votre ordinateur » : « Informations complémentaires » → « Exécuter quand même ».", "\"Windows protected your PC\": \"More info\" → \"Run anyway\"."),
+  L("Edge / Chrome כותבים \"לא מוכר\": ⋯ ← \"שמור\" ← \"שמור בכל זאת\".", "Edge / Chrome disent « peu courant » : ⋯ → « Conserver » → « Conserver quand même ».", "Edge / Chrome say \"not commonly downloaded\": ⋯ → \"Keep\" → \"Keep anyway\"."),
+  L("\"בקרת אפליקציות חכמה חסמה\" (Smart App Control, Windows 11): Windows Security ← בקרת אפליקציות ודפדפן ← Smart App Control ← כבוי.", "« Contrôle intelligent des applications a bloqué » (Windows 11) : Sécurité Windows → Contrôle des applications et du navigateur → Contrôle intelligent des applications → Désactivé.", "\"Smart App Control blocked\" (Windows 11): Windows Security → App & browser control → Smart App Control → Off.")]);
 /* before downloading: the installation video of that device */
 function openDev(k) {
+  if (k === "web") { location.href = "c/?web=1"; return; }   /* the browser: straight in, nothing to install, no forced connection */
   const d = DEVS[k], f = (V.files || {})[k];
   const url = f ? `https://github.com/${V.repo}/releases/latest/download/${f}` : "";
   $("modal").innerHTML = `<div class="mh"><h3>${esc(d.n)}</h3><button class="x" id="mx" type="button" aria-label="close">✕</button></div>
     <video src="video/${k}-${LANG}.mp4" controls autoplay muted playsinline></video>
     <ol>${d.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
-    <div class="row">${k === "ios" ? `<a class="btn pri" href="c/">${L("חיבור האייפון למחשב", "Connecter l'iPhone à l'ordinateur", "Connect the iPhone to the computer")}</a>`
+    <div class="row">${k === "ios" ? `<a class="btn pri" href="c/">${L("פתיחת האפליקציה", "Ouvrir l'app", "Open the app")}</a>`
       : url ? `<a class="btn pri" href="${url}" id="dl">${L("הורדה", "Télécharger", "Download")} · ${esc(d.n)} · v${esc(V.version)}</a>` : `<span class="note">${L("בקרוב", "Bientôt", "Soon")}</span>`}
       <button class="btn sec" id="mx2" type="button">${L("סגירה", "Fermer", "Close")}</button></div>
     ${k === "win" ? `<p class="note">${L("קובץ אחד לכל מחשב Windows: הוא בוחר לבד את הגרסה המתאימה (64 ביט, ARM או 32 ביט).", "Un seul fichier pour tout PC Windows : il choisit tout seul la bonne version (64 bits, ARM ou 32 bits).", "One file for every Windows PC: it picks the right version by itself (64-bit, ARM or 32-bit).")}</p>` : ""}
-    ${k === "android" ? `<p class="note">${L("עדכון מתקין את הגרסה החדשה במקום הישנה, בלי לאבד כלום.", "Une mise à jour s'installe à la place de l'ancienne version, sans rien perdre.", "An update installs over the old version, nothing is lost.")}</p>` : ""}`;
+    ${k === "android" ? `<p class="note">${L("עדכון מתקין את הגרסה החדשה במקום הישנה, בלי לאבד כלום.", "Une mise à jour s'installe à la place de l'ancienne version, sans rien perdre.", "An update installs over the old version, nothing is lost.")}</p>${ANDROID_HELP()}` : ""}
+    ${k === "win" ? WIN_HELP() : ""}`;
   $("shade").hidden = false;
   const close = () => { $("shade").hidden = true; $("modal").innerHTML = ""; };
   $("mx").onclick = close; $("mx2").onclick = close;

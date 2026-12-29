@@ -11,6 +11,7 @@
 <title>MP3 &amp; MP4</title>
 <link rel="icon" href="../img/favicon.png">
 <link rel="apple-touch-icon" href="../img/logo.png">
+<link rel="manifest" href="../manifest.json">
 <link rel="stylesheet" href="../style.css">
 <script src="../i18n.js"></script>
 <style>
@@ -27,6 +28,7 @@
   .seg { display: inline-flex; background: #151515; border-radius: 20px; padding: 3px; margin-top: 8px; }
   .seg button { background: none; border: 0; color: var(--mute); padding: 7px 16px; border-radius: 17px; font: inherit; font-weight: 700; cursor: pointer; }
   .seg button.on { background: #fff; color: #000; }
+  #qrBox[hidden], [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -34,7 +36,9 @@
   <img src="../img/logo.png" alt="">
   <h1 id="t"></h1>
   <p class="note" id="sub"></p>
-  <div class="card" id="codeCard">
+  <div class="card" id="codeCard" style="position:relative">
+    <button class="x" id="skip" type="button" aria-label="close" style="position:absolute;top:10px;inset-inline-end:10px;background:none;border:0;color:var(--mute);font-size:20px;cursor:pointer;width:36px;height:36px">✕</button>
+    <button class="btn pri" id="scan" type="button" style="width:100%;height:50px;font-size:16px;margin:18px 0 14px"></button>
     <label class="note" id="lc" for="code"></label>
     <input class="inp" id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" style="margin-top:6px">
     <div class="row"><button class="btn pri" id="go" type="button" style="flex:1"></button></div>
@@ -48,8 +52,14 @@
     <div class="q" id="q"></div>
   </div>
   <div class="card" id="home" hidden><b id="hT"></b><p class="note" id="hN"></p></div>
-  <p style="margin-top:26px"><a href="../" id="back"></a></p>
+  <p style="margin-top:26px"><a href="../?site=1" id="back"></a></p>
 </main>
+<div id="qrBox" hidden style="position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px">
+  <video id="qrV" playsinline muted style="width:min(92vw,420px);aspect-ratio:1;object-fit:cover;border-radius:22px;border:2px solid var(--a1)"></video>
+  <p class="note" id="qrN" style="text-align:center;max-width:380px"></p>
+  <button class="btn sec" id="qrX" type="button"></button>
+</div>
+<script src="jsqr.js"></script>
 <script>
 /* Connect a phone to its computer from anywhere (like WhatsApp Web): computer code → its current address
    (free Cloudflare quick tunnel, looked up by the Worker) → the app. The computer approves each new phone.
@@ -128,6 +138,66 @@ $("go").onclick = () => { CODE = $("code").value.toUpperCase().replace(/[^A-Z0-9
 $("code").onkeydown = e => { if (e.key === "Enter") $("go").click(); };
 if (GONE) {} else if (sessionStorage.getItem("opened") && CODE.length === 6) { backHere(); tryConnect(true, true); }
 else if (CODE.length === 6 && !GONE) tryConnect();
+/* no forced pairing: go on without a computer (links wait here; Halo Player plays the songs already on the phone) */
+(() => {
+  const w = document.createElement("div"); w.className = "row"; w.style.marginTop = "10px";
+  w.innerHTML = `<button class="btn sec" id="noPc" type="button" style="flex:1">${esc(L("להמשיך בלי מחשב", "Continuer sans ordinateur", "Continue without a computer"))}</button>`;
+  $("codeCard").appendChild(w);
+  $("noPc").onclick = () => { $("off").hidden = false; drawQ();
+    $("offT").textContent = L("בלי מחשב", "Sans ordinateur", "Without a computer");
+    $("offN").textContent = L("הקישורים יחכו כאן ויורדו כשתתחבר למחשב. לשמיעת השירים שכבר בטלפון: Halo Player.", "Les liens attendent ici et se téléchargeront quand tu connecteras l'ordinateur. Pour écouter les titres déjà sur le téléphone : Halo Player.", "Links wait here and download once you connect the computer. To play songs already on the phone: Halo Player.");
+    if (!$("halo")) { const a = document.createElement("a"); a.id = "halo"; a.className = "btn sec"; a.href = "https://haloplayer.noambens2013.workers.dev/app/"; a.style.cssText = "display:flex;margin-top:10px;text-decoration:none";
+      a.textContent = "Halo Player"; $("off").appendChild(a); }
+    $("off").scrollIntoView({behavior: "smooth"}); };
+  if (params.get("web") === "1") $("noPc").textContent = L("להמשיך בלי מחשב", "Continuer sans ordinateur", "Continue without a computer");
+  /* discreet one-tap install where the browser offers it (Android/Chrome); iPhone keeps the small tip */
+  let BIP = null;
+  addEventListener("beforeinstallprompt", e => { e.preventDefault(); BIP = e; $("home").hidden = false;
+    $("hT").textContent = L("להתקין כאפליקציה", "Installer comme une app", "Install as an app"); $("hN").textContent = "";
+    if (!$("inst")) { const b = document.createElement("button"); b.id = "inst"; b.className = "btn pri"; b.type = "button"; b.style.cssText = "margin-top:8px";
+      b.textContent = L("התקנה", "Installer", "Install"); b.onclick = async () => { if (!BIP) return; BIP.prompt(); await BIP.userChoice; BIP = null; $("home").hidden = true; }; $("home").appendChild(b); } });
+})();
+/* QR code of the computer (Réglages → Téléphones) scanned right here; ✕ = go on without a computer */
+$("scan").textContent = "▣ " + L("סריקת קוד ה-QR של המחשב", "Scanner le QR code de l'ordinateur", "Scan the computer's QR code");
+$("qrN").textContent = L("מכוונים את המצלמה לקוד ה-QR שבמחשב (הגדרות ← טלפונים).", "Vise le QR code affiché sur l'ordinateur (Réglages → Téléphones).", "Point the camera at the QR code on the computer (Settings → Phones).");
+$("qrX").textContent = L("ביטול", "Annuler", "Cancel");
+let qrStream = null, qrRaf = 0;
+function qrStop() { cancelAnimationFrame(qrRaf); qrStream?.getTracks().forEach(t => t.stop()); qrStream = null; $("qrBox").hidden = true; }
+function qrFound(txt) {
+  let c = ""; try { c = new URL(txt).searchParams.get("c") || ""; } catch { c = txt; }
+  c = c.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (c.length !== 6) return false;
+  qrStop(); localStorage.setItem("code", c); location.href = `${APP}/?c=${c}&s=1`; return true;
+}
+$("scan").onclick = async () => {
+  try { qrStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}, audio: false}); }
+  catch { $("code").focus(); status("off", L("אין גישה למצלמה. אפשר להקליד את הקוד.", "Pas d'accès à la caméra. Tape le code.", "No camera access. Type the code.")); return; }
+  $("qrBox").hidden = false; const v = $("qrV"); v.srcObject = qrStream; await v.play().catch(() => {});
+  const det = "BarcodeDetector" in window ? new BarcodeDetector({formats: ["qr_code"]}) : null;
+  const cv = document.createElement("canvas"), cx = cv.getContext("2d", {willReadFrequently: true});
+  const tick = async () => {
+    if (!qrStream) return;
+    if (v.videoWidth) {
+      try {
+        if (det) { const r = await det.detect(v); if (r[0] && qrFound(r[0].rawValue)) return; }
+        else { cv.width = Math.min(640, v.videoWidth); cv.height = Math.round(cv.width * v.videoHeight / v.videoWidth); cx.drawImage(v, 0, 0, cv.width, cv.height);
+          const r = window.jsQR && jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height); if (r && qrFound(r.data)) return; }
+      } catch {}
+    }
+    qrRaf = requestAnimationFrame(tick);
+  };
+  tick();
+};
+$("qrX").onclick = qrStop;
+function skipCode() {
+  $("codeCard").hidden = true; $("noPc").click();
+  if (!$("conn")) { const b = document.createElement("button"); b.id = "conn"; b.className = "btn sec"; b.type = "button"; b.style.cssText = "width:100%;margin-top:14px";
+    b.textContent = L("חיבור המחשב (QR או קוד)", "Connecter l'ordinateur (QR ou code)", "Connect the computer (QR or code)");
+    b.onclick = () => { $("codeCard").hidden = false; b.remove(); $("codeCard").scrollIntoView({behavior: "smooth"}); }; $("off").after(b); }
+}
+$("skip").onclick = skipCode;
+/* "Ouvrir dans le navigateur" on the download site: straight in, no code asked */
+if (params.get("web") === "1" && !GONE) skipCode();
 </script>
 </body>
 </html>
