@@ -10,7 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: windows-latest, arch: "", label: x64}
+          - {os: windows-2025, arch: "", label: x64-win11-24H2}
+          - {os: windows-2022, arch: "", label: x64-win10-21H2}
           - {os: windows-11-arm, arch: "", label: arm64}
           - {os: windows-latest, arch: X86, label: x86-32bit}
     runs-on: ${{ matrix.os }}
@@ -20,6 +21,15 @@ jobs:
       - name: get installer
         env: {GH_TOKEN: "${{ github.token }}"}
         run: gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p "*Windows*.exe" -D dl
+      - name: Microsoft Defender scan of the installer (a detection = friends' PCs delete it)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = (Get-ChildItem dl -Filter *.exe | Select-Object -First 1).FullName
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate | Select-Object -Last 2
+          & $mp -Scan -ScanType 3 -File $exe -DisableRemediation; "defender exit code: $LASTEXITCODE (0 = clean, 2 = threat found)"
+          if ($LASTEXITCODE -eq 2) { throw "Defender flags the installer" }
       - name: an older version's downloads folder on the Desktop (it must move to Music)
         shell: pwsh
         run: |
