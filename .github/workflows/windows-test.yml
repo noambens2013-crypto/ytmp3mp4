@@ -86,7 +86,7 @@ jobs:
         shell: pwsh
         run: |
           $h = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/).Content
-          $refs = [regex]::Matches($h, '(?:src|href)="(/[^"#?]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $refs = [regex]::Matches($h, '(?:src|href)="(/[^"#?]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique | Where-Object { $_ -notin '/img', '/shortcut' }   # API links inside the page's scripts (need a query / a Mac), not files
           $bad = @()
           foreach ($r in $refs) { try { $c = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:5055$r").StatusCode; "$c $r" } catch { "FAIL $r"; $bad += $r } }
           foreach ($r in '/version', '/jobs', '/library') { try { $c = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:5055$r").StatusCode; "$c $r" } catch { "FAIL $r $($_.Exception.Message)"; $bad += $r } }
