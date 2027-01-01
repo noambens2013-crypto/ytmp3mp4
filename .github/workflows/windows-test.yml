@@ -82,3 +82,50 @@ jobs:
           $desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'YouTube to MP3 & MP4'
           "music folder: $music exists=$(Test-Path $music)  old song there=$(Test-Path (Join-Path $music 'old-song.mp3'))  desktop folder left=$(Test-Path $desk)"
           if (-not (Test-Path (Join-Path $music 'old-song.mp3')) -or (Test-Path $desk)) { throw "downloads folder did not move from the Desktop to Music" }
+      - name: every file the page asks for is served (no missing file)
+        shell: pwsh
+        run: |
+          $h = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/).Content
+          $refs = [regex]::Matches($h, '(?:src|href)="(/[^"#?]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $bad = @()
+          foreach ($r in $refs) { try { $c = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:5055$r").StatusCode; "$c $r" } catch { "FAIL $r"; $bad += $r } }
+          foreach ($r in '/version', '/jobs', '/library') { try { $c = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:5055$r").StatusCode; "$c $r" } catch { "FAIL $r $($_.Exception.Message)"; $bad += $r } }
+          if ($bad.Count) { throw "missing: $($bad -join ', ')" }
+      - name: real MP3 download (YouTube may refuse datacenter runners; reported, not fatal)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $b = @{ url = 'https://www.youtube.com/watch?v=jNQXAC9IVRw'; format = 'mp3'; force = $true } | ConvertTo-Json
+          Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body $b http://127.0.0.1:5055/download | Select-Object -ExpandProperty Content
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep 5
+            $j = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/jobs).Content | ConvertFrom-Json
+            $x = @($j)[0]; if (-not $x) { $x = @($j.jobs)[0] }
+            "$($x.status) $($x.progress) $($x.error)"
+            if ($x.status -in 'done', 'error', 'failed') { break }
+          }
+          Get-ChildItem (Join-Path ([Environment]::GetFolderPath('MyMusic')) 'YouTube to MP3 & MP4') -Recurse -Filter *.mp3 | Select-Object Name, Length
+      - name: server log has no crash
+        shell: pwsh
+        run: |
+          $l = "$env:LOCALAPPDATA\YTMP3MP4\logs\server.log"
+          if (Test-Path $l) { Get-Content $l -Tail 25; if (Select-String -Path $l -Pattern 'ModuleNotFoundError|FileNotFoundError|TemplateNotFound' -Quiet) { throw "missing file/module in server.log" } }
+      - name: repair - a friend's PC lost files (antivirus / cut download); running the installer again must fix it
+        env: {YTMP3MP4_SILENT: "1", YTMP3MP4_ARCH: "${{ matrix.arch }}"}
+        shell: pwsh
+        run: |
+          $d = "$env:LOCALAPPDATA\YTMP3MP4"
+          Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" | Where-Object { $_.CommandLine -like "*\YTMP3MP4\*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Start-Sleep 2
+          Remove-Item "$d\bin\ffprobe.exe", "$d\python\Lib\site-packages\flask" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "$d\python\Lib\site-packages\pip" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "$d\logs\install.log" -Force -ErrorAction SilentlyContinue
+          $exe = Get-ChildItem dl -Filter *.exe | Select-Object -First 1
+          Start-Process $exe.FullName | Out-Null
+          $log = "$d\logs\install.log"
+          for ($i = 0; $i -lt 60; $i++) { Start-Sleep 10; if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'INSTALL-(OK|FAILED)' -Quiet)) { break } }
+          Get-Content $log -Tail 20
+          if (-not (Select-String -Path $log -Pattern 'INSTALL-OK' -Quiet)) { throw "repair install failed" }
+          if (-not (Test-Path "$d\bin\ffprobe.exe")) { throw "ffprobe not restored" }
+          & "$d\python\python.exe" -c "import flask; print('flask', flask.__version__)"
+          (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5055/version).Content
