@@ -124,7 +124,8 @@ jobs:
           Start-Process $exe.FullName | Out-Null
           $log = "$d\logs\install.log"
           for ($i = 0; $i -lt 60; $i++) { Start-Sleep 10; if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'INSTALL-(OK|FAILED)' -Quiet)) { break } }
-          Get-Content $log -Tail 20
+          Get-Content $log | Where-Object { $_ -notmatch 'TerminatingError' } | Select-Object -Last 70
+          "--- server.log"; Get-Content "$d\logs\server.log" -Tail 30 -ErrorAction SilentlyContinue
           if (-not (Select-String -Path $log -Pattern 'INSTALL-OK' -Quiet)) { throw "repair install failed" }
           if (-not (Test-Path "$d\bin\ffprobe.exe")) { throw "ffprobe not restored" }
           & "$d\python\python.exe" -c "import flask; print('flask', flask.__version__)"
